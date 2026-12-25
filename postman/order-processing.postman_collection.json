@@ -1,0 +1,387 @@
+{
+  "info": {
+    "name": "Order Processing",
+    "description": "Run the Spring Boot application, then send Place order and Get latest order. The POST saves the returned ID in the orderId collection variable. Repeat the GET while the status is PENDING. With fresh seed data, a two-unit BOOK-01 order should eventually be CONFIRMED.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "orderId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Place order",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sku\": \"BOOK-01\",\n  \"quantity\": 2\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/orders",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "orders"
+          ]
+        },
+        "description": "Orders two units of BOOK-01 and saves the accepted order ID."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Returns 202 Accepted', () => pm.response.to.have.status(202));",
+              "if (pm.response.code === 202) {",
+              "    const order = pm.response.json();",
+              "    pm.test('Returns a pending order with a Location header', () => {",
+              "        pm.expect(order.orderId).to.be.a('string').and.not.empty;",
+              "        pm.expect(order.status).to.eql('PENDING');",
+              "        pm.expect(pm.response.headers.get('Location')).to.eql('/orders/' + order.orderId);",
+              "    });",
+              "    if (typeof order.orderId === 'string' && order.orderId.length > 0) {",
+              "        pm.collectionVariables.set('orderId', order.orderId);",
+              "    }",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get latest order",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/orders/{{orderId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "orders",
+            "{{orderId}}"
+          ]
+        },
+        "description": "Looks up the last accepted order. Repeat while it is PENDING."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Returns 200 OK', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const order = pm.response.json();",
+              "    pm.test('Returns details for the requested order', () => {",
+              "        pm.expect(order.orderId).to.eql(pm.variables.get('orderId'));",
+              "        pm.expect(order.sku).to.be.a('string');",
+              "        pm.expect(order.quantity).to.be.a('number').and.at.least(1);",
+              "        pm.expect(order.status).to.be.oneOf(['PENDING', 'CONFIRMED', 'REJECTED']);",
+              "        if (order.status === 'REJECTED') {",
+              "            pm.expect(order.reason).to.be.oneOf(['INSUFFICIENT_STOCK', 'UNKNOWN_SKU']);",
+              "        }",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rejection scenarios",
+      "description": "Both requests return 202. Use Get latest order after each POST to check the final status and reason.",
+      "item": [
+        {
+          "name": "Place order with insufficient stock",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"BOOK-01\",\n  \"quantity\": 6\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "With the seeded inventory, the order eventually returns REJECTED with INSUFFICIENT_STOCK."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 202 Accepted', () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) {",
+                  "    const order = pm.response.json();",
+                  "    pm.test('Returns a pending order with a Location header', () => {",
+                  "        pm.expect(order.orderId).to.be.a('string').and.not.empty;",
+                  "        pm.expect(order.status).to.eql('PENDING');",
+                  "        pm.expect(pm.response.headers.get('Location')).to.eql('/orders/' + order.orderId);",
+                  "    });",
+                  "    if (typeof order.orderId === 'string' && order.orderId.length > 0) {",
+                  "        pm.collectionVariables.set('orderId', order.orderId);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place order with unknown SKU",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"MISSING-SKU\",\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "The order eventually returns REJECTED with UNKNOWN_SKU."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 202 Accepted', () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) {",
+                  "    const order = pm.response.json();",
+                  "    pm.test('Returns a pending order with a Location header', () => {",
+                  "        pm.expect(order.orderId).to.be.a('string').and.not.empty;",
+                  "        pm.expect(order.status).to.eql('PENDING');",
+                  "        pm.expect(pm.response.headers.get('Location')).to.eql('/orders/' + order.orderId);",
+                  "    });",
+                  "    if (typeof order.orderId === 'string' && order.orderId.length > 0) {",
+                  "        pm.collectionVariables.set('orderId', order.orderId);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "HTTP errors",
+      "item": [
+        {
+          "name": "Blank SKU",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"  \",\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "Sends an SKU consisting of spaces."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing quantity",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"BOOK-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "Omits the required quantity."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Zero quantity",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"BOOK-01\",\n  \"quantity\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "Sends a quantity below the minimum of one."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get unknown order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/00000000-0000-0000-0000-000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
+            "description": "Looks up an unused UUID."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
